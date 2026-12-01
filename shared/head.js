@@ -32,9 +32,9 @@
           <h1 style="font-family:'Zilla Slab',Georgia,serif;font-weight:700;font-size:32px;line-height:1.1;margin:14px 0 6px">Prototypes</h1>
           <p style="margin:0 0 18px;color:rgba(255,255,255,.75);font-size:15px">Please sign in to view.</p>
           <label style="display:block;font-size:13px;margin-bottom:4px">Username</label>
-          <input name="u" autocomplete="username" required style="width:100%;box-sizing:border-box;padding:9px 10px;border:2px solid #dadbd7;font-size:15px;margin-bottom:12px">
+          <input name="u" autocomplete="username" required style="width:100%;box-sizing:border-box;padding:9px 10px;border:2px solid #dadbd7;font-size:15px;color:#1e1c19;background:#fff;margin-bottom:12px">
           <label style="display:block;font-size:13px;margin-bottom:4px">Password</label>
-          <input name="p" type="password" autocomplete="current-password" required style="width:100%;box-sizing:border-box;padding:9px 10px;border:2px solid #dadbd7;font-size:15px">
+          <input name="p" type="password" autocomplete="current-password" required style="width:100%;box-sizing:border-box;padding:9px 10px;border:2px solid #dadbd7;font-size:15px;color:#1e1c19;background:#fff">
           <p data-err style="display:none;color:#f8e0a0;font-size:14px;margin:10px 0 0">That username or password isn't right.</p>
           <button style="margin-top:18px;background:#eeb111;color:#1e1c19;border:0;border-radius:3px;font-weight:700;font-size:15px;padding:10px 18px;cursor:pointer">Sign in</button>
         </div>
