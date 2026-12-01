@@ -1,0 +1,304 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Places in the Collection</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Nunito+Sans:wght@400;600;700;800&family=Zilla+Slab:wght@500;700&family=Noto+Serif:ital,wght@0,400;0,700;1,400&family=Noto+Serif+Hebrew:wght@400;700;900&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="../../shared/vendor/leaflet.css" />
+  <link rel="stylesheet" href="../../shared/vendor/markercluster.css" />
+  <script src="https://cdn.tailwindcss.com/3.4.16"></script>
+  <script src="../../shared/head.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet.markercluster/1.5.3/leaflet.markercluster.js"></script>
+  <script src="https://unpkg.com/react@18.3.1/umd/react.production.min.js"></script>
+  <script src="https://unpkg.com/react-dom@18.3.1/umd/react-dom.production.min.js"></script>
+  <script src="https://unpkg.com/htm@3.1.1/dist/htm.umd.js"></script>
+  <script src="../../shared/components.js"></script>
+  <!-- Every geographic term used on yiddishbookcenter.org, with item counts (fetch-terms.py) -->
+  <script src="data/terms.js"></script>
+  <style>
+    .gt-place { border-radius: 9999px; display: grid; place-items: center; background: #795300; color: #fff;
+      border: 2px solid #fff; box-shadow: 0 1px 4px rgba(0,0,0,.35); font: 800 11px/1 "Nunito Sans", sans-serif;
+      transition: transform .15s ease, opacity .15s ease; cursor: pointer; }
+    .gt-place.is-hover { transform: scale(1.15); }
+    .gt-place.is-selected { background: #eeb111; color: #1e1c19; box-shadow: 0 0 0 3px #795300, 0 2px 8px rgba(0,0,0,.4); transform: scale(1.15); }
+    .gt-cluster { border-radius: 9999px; display: grid; place-items: center; background: rgba(238,177,17,.92);
+      border: 2px solid #795300; color: #1e1c19; font: 800 12px/1 "Nunito Sans", sans-serif;
+      box-shadow: 0 1px 5px rgba(0,0,0,.3); transition: transform .15s ease; }
+    .gt-cluster:hover, .gt-cluster.is-hover { transform: scale(1.08); }
+    .gt-cluster.is-selected { box-shadow: 0 0 0 3px #795300, 0 2px 8px rgba(0,0,0,.4); }
+    .leaflet-tooltip.gt-tip { font: 700 13px/1.2 "Nunito Sans", sans-serif; border-radius: 2px; border: 0; border-top: 3px solid #eeb111; padding: 6px 9px; }
+    .leaflet-container { font-family: "Nunito Sans", system-ui, sans-serif; }
+  </style>
+</head>
+<body class="bg-white text-ybc-ink font-serif antialiased">
+  <div id="root"></div>
+  <script>
+    window.YBC.base = "../../";
+    const { html, Header, Footer, SectionHeading, PageHero } = window.YBC;
+    const { useState, useEffect, useRef, useMemo } = React;
+    const BASE = "https://www.yiddishbookcenter.org";
+    const fmt = (n) => (n == null ? "–" : n.toLocaleString("en-US"));
+    const fold = (s) => (s || "").normalize("NFD").replace(/[̀-ͯ]/g, "").replace(/ł/g, "l").replace(/Ł/g, "L").toLowerCase();
+
+    const DATA = window.TERMS || { places: [] };
+    // Each place once, by YBC place ID, biggest first
+    const PLACES = DATA.places.map((p, i) => ({ ...p, i, n: p.count || 0 }));
+    const TOTAL_TAGS = PLACES.reduce((s, p) => s + p.n, 0);
+    const MAX = PLACES.length ? Math.max(...PLACES.map((p) => p.n), 1) : 1;
+    const label = (n) => (n >= 1000 ? (n / 1000).toFixed(n >= 10000 ? 0 : 1) + "k" : String(n));
+
+    function TermsMap() {
+      const [term, setTerm] = useState(null);      // selected place index
+      const [hover, setHover] = useState(null);    // hovered place index
+      const [query, setQuery] = useState("");
+      const mapEl = useRef(null), mapRef = useRef(null), groupRef = useRef(null), markers = useRef([]), rows = useRef({});
+
+      const listed = useMemo(() => {
+        const q = fold(query.trim());
+        return q ? PLACES.filter((p) => fold(p.name).includes(q)) : PLACES;
+      }, [query]);
+
+      const fitAll = () => mapRef.current.setView([35, 5], 2);
+      const select = (i, fly = true) => {
+        setTerm(i);
+        if (fly) groupRef.current.zoomToShowLayer(markers.current[i], () => {
+          mapRef.current.setView(markers.current[i].getLatLng(), Math.max(mapRef.current.getZoom(), 5), { animate: true });
+        });
+        const row = rows.current[i];
+        if (row) row.scrollIntoView({ block: "nearest", behavior: "smooth" });
+      };
+
+      useEffect(() => {
+        const map = L.map(mapEl.current, { scrollWheelZoom: false, worldCopyJump: true, minZoom: 2 });
+        L.tileLayer("https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Light_Gray_Base/MapServer/tile/{z}/{y}/{x}", {
+          attribution: "Tiles &copy; Esri &mdash; Esri, HERE, Garmin, &copy; OpenStreetMap contributors", maxZoom: 16,
+        }).addTo(map);
+        L.tileLayer("https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Light_Gray_Reference/MapServer/tile/{z}/{y}/{x}", { maxZoom: 16 }).addTo(map);
+
+        // Nearby places group into gold clusters; the number is the items inside, not the places.
+        const group = L.markerClusterGroup({
+          maxClusterRadius: 50, showCoverageOnHover: false, spiderfyOnMaxZoom: true,
+          iconCreateFunction: (cluster) => {
+            const items = cluster.getAllChildMarkers().reduce((s, m) => s + m.options.items, 0);
+            const n = items || cluster.getChildCount();   // no counts yet -> show number of places
+            const size = Math.round(30 + Math.min(40, Math.sqrt(n) * 0.9));
+            return L.divIcon({ className: "", iconSize: [size, size], iconAnchor: [size / 2, size / 2],
+              html: `<div class="gt-cluster" style="width:${size}px;height:${size}px" title="${cluster.getChildCount()} places">${label(n)}</div>` });
+          },
+        });
+        markers.current = PLACES.map((p) => {
+          const size = Math.round(22 + Math.min(30, Math.sqrt(p.n) * 1.2));
+          const m = L.marker([p.lat, p.lon], { items: p.n, title: p.name, keyboard: true,
+            icon: L.divIcon({ className: "", iconSize: [size, size], iconAnchor: [size / 2, size / 2],
+              html: `<div class="gt-place" style="width:${size}px;height:${size}px">${p.count == null ? "" : label(p.n)}</div>` }) });
+          m.bindTooltip(`${p.name}: ${fmt(p.n)} ${p.n === 1 ? "item" : "items"}`, { className: "gt-tip", direction: "top", offset: [0, -10] });
+          m.on("click", () => select(p.i, false));
+          m.on("mouseover", () => setHover(p.i));
+          m.on("mouseout", () => setHover((h) => (h === p.i ? null : h)));
+          return m;
+        });
+        group.addLayers(markers.current);
+        map.addLayer(group);
+        group.on("animationend", () => applyRef.current());
+        map.on("zoomend moveend", () => applyRef.current());
+        mapRef.current = map; groupRef.current = group;
+
+        // Tailwind's CDN builds its CSS just after load: re-measure and re-frame once the box has its real size.
+        let framed = false;
+        const ro = new ResizeObserver(() => {
+          map.invalidateSize();
+          if (!framed && mapEl.current.clientWidth > 200) { framed = true; fitAll(); }
+        });
+        ro.observe(mapEl.current);
+        fitAll();
+        return () => { ro.disconnect(); map.remove(); };
+      }, []);
+
+      // The A–Z picker below the map asks for a place by dispatching "gt-select"
+      const selectRef = useRef(select);
+      selectRef.current = select;
+      useEffect(() => {
+        const onPick = (e) => {
+          setQuery("");
+          mapEl.current.scrollIntoView({ behavior: "smooth", block: "center" });
+          setTimeout(() => selectRef.current(e.detail), 450);
+        };
+        window.addEventListener("gt-select", onPick);
+        return () => window.removeEventListener("gt-select", onPick);
+      }, []);
+
+      // Highlight the selected / hovered place, or the cluster it's inside
+      const selRef = useRef(term), hovRef = useRef(hover);
+      selRef.current = term; hovRef.current = hover;
+      const applyRef = useRef(() => {});
+      applyRef.current = () => {
+        const g = groupRef.current;
+        if (!g) return;
+        mapEl.current.querySelectorAll(".gt-cluster").forEach((el) => el.classList.remove("is-hover", "is-selected"));
+        [selRef.current, hovRef.current].forEach((i, k) => {
+          if (i == null) return;
+          const m = markers.current[i], parent = g.getVisibleParent(m), el = parent && parent.getElement && parent.getElement();
+          if (el && parent !== m) el.firstChild.classList.add(k === 0 ? "is-selected" : "is-hover");
+        });
+        markers.current.forEach((m, i) => {
+          const el = m.getElement();
+          if (!el) return;
+          el.firstChild.classList.toggle("is-selected", i === selRef.current);
+          el.firstChild.classList.toggle("is-hover", i === hovRef.current && i !== selRef.current);
+          m.setZIndexOffset(i === selRef.current ? 1000 : 0);
+        });
+      };
+      useEffect(() => { applyRef.current(); }, [term, hover]);
+
+      return html`
+        <section class="mx-auto max-w-7xl px-4 sm:px-10">
+          <${SectionHeading} en="The collection on the map" yi="ערטער"
+            sub="Every geographic term (“Place”) used to catalogue items across the Yiddish Book Center’s collections. Numbers count items; gold circles group nearby places." />
+          <div class="bg-grey-250 p-2 sm:p-3">
+            <div class="grid lg:grid-cols-[minmax(0,1fr)_380px] gap-2 sm:gap-3">
+              <div class="relative h-[460px] lg:h-[680px] bg-white" style=${{ minHeight: "460px" }}>
+                <div ref=${mapEl} class="absolute inset-0 z-0" style=${{ position: "absolute", inset: 0 }}></div>
+                <div class="absolute top-3 right-3 z-[500] font-sans text-[14px] font-semibold shadow-sm">
+                  <button onClick=${() => { setTerm(null); fitAll(); }}
+                    class="px-3 py-2 bg-white border border-grey-300 rounded-[3px] hover:bg-gold-100">Whole world</button>
+                </div>
+              </div>
+              <div class="flex flex-col bg-white lg:h-[680px] min-h-0">
+                <div class="p-4 border-b-2 border-ybc-gold">
+                  <p class="font-sans font-semibold uppercase text-[12px] tracking-[0.04em] text-grey-650">Geographic terms</p>
+                  <p class="font-slab font-bold text-[20px] mt-1">${fmt(PLACES.length)} places</p>
+                  <input type="search" value=${query} onInput=${(e) => setQuery(e.target.value)}
+                    placeholder="Find a place" aria-label="Find a place"
+                    class="mt-3 w-full border-2 border-grey-300 focus:border-ybc-brown outline-none px-3 py-2 font-sans text-[15px]" />
+                </div>
+                <ul class="flex-1 overflow-y-auto divide-y divide-grey-220">
+                  ${listed.map((p) => {
+                    const sel = term === p.i;
+                    return html`
+                      <li key=${p.id} ref=${(el) => (rows.current[p.i] = el)}>
+                        <button onClick=${() => (sel ? setTerm(null) : select(p.i))}
+                          onMouseEnter=${() => setHover(p.i)} onMouseLeave=${() => setHover(null)} aria-pressed=${sel}
+                          class=${"w-full text-left px-4 py-2.5 border-l-4 " + (sel ? "bg-gold-100 border-ybc-gold" : hover === p.i ? "bg-grey-100 border-transparent" : "border-transparent hover:bg-grey-100")}>
+                          <span class="flex items-baseline justify-between gap-3">
+                            <span class="font-slab font-bold text-[17px]">${p.name}</span>
+                            <span class="font-sans font-bold text-[14px] text-grey-650">${fmt(p.count)}</span>
+                          </span>
+                          <span class="block h-1.5 mt-1.5 bg-grey-220"><span class="block h-full bg-ybc-gold" style=${{ width: `${Math.max(1, (p.n / MAX) * 100)}%` }}></span></span>
+                        </button>
+                        ${sel && html`
+                          <div class="px-4 pb-3 bg-gold-100 border-l-4 border-ybc-gold">
+                            <p class="text-[14px] text-grey-650">${fmt(p.count)} ${p.n === 1 ? "item is" : "items are"} catalogued with this place.</p>
+                            <a href=${`${BASE}/search?f%5B0%5D=places%3A${p.id}`} target="_blank" rel="noopener"
+                              class="inline-block mt-2 bg-ybc-brown hover:bg-brown-700 text-white font-sans font-bold text-[14px] rounded-[3px] px-3 py-2">Search the collection for ${p.name} →</a>
+                          </div>`}
+                      </li>`;
+                  })}
+                  ${!listed.length && html`<li class="p-6 text-grey-650 italic">No places match.</li>`}
+                </ul>
+              </div>
+            </div>
+          </div>
+          <p class="mt-3 text-[13px] italic text-grey-600">${
+            `Generated automatically from the Yiddish Book Center's own place list (the “Places” filter and maps on yiddishbookcenter.org), with item counts from a site search per place. ` +
+            `Coordinates are YBC's; broad terms such as countries and regions sit on a single central point. Data fetched ${DATA.generated || "–"}.`}</p>
+        </section>`;
+    }
+
+    // ------------------------------------------------------------------
+    // A–Z picker (same pattern as "Find digital Yiddish books by author" on the live site)
+    // ------------------------------------------------------------------
+    const LETTERS = "ABCDEFGHIJKLMNOPQRSTUVWXYZ".split("");
+    const BY_LETTER = (() => {
+      const g = {};
+      PLACES.forEach((p) => {
+        const l = fold(p.name).charAt(0).toUpperCase();
+        (g[l] = g[l] || []).push(p);
+      });
+      Object.values(g).forEach((list) => list.sort((a, b) => a.name.localeCompare(b.name)));
+      return g;
+    })();
+    const pick = (p) => window.dispatchEvent(new CustomEvent("gt-select", { detail: p.i }));
+
+    function AlphaPicker() {
+      // ?letter=W opens the picker on a letter
+      const [letter, setLetter] = useState(() => {
+        const l = (new URLSearchParams(location.search).get("letter") || "").toUpperCase();
+        return BY_LETTER[l] ? l : null;
+      });
+      const topRef = useRef(null);
+      const list = letter ? BY_LETTER[letter] || [] : [];
+      return html`
+        <section ref=${topRef} class="mx-auto max-w-7xl px-4 sm:px-10 pt-16 sm:pt-20">
+          <div class="grid md:grid-cols-[156px_minmax(0,1fr)] gap-6 md:gap-12 items-start md:pl-12">
+            <div class="hidden md:grid w-[156px] h-[130px] bg-ybc-gold place-items-center" aria-hidden="true">
+              <svg width="64" height="64" viewBox="0 0 24 24" fill="#fff" stroke="#795300" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M20 10c0 5-5.5 10.2-7.4 11.8a1 1 0 0 1-1.2 0C9.5 20.2 4 15 4 10a8 8 0 0 1 16 0"/><circle cx="12" cy="10" r="3" fill="#eeb111"/>
+              </svg>
+            </div>
+            <div>
+              <h2 class="font-slab font-bold text-[30px] sm:text-[36px] leading-tight">Find places by name</h2>
+              <p class="text-[19px] mt-2">Browse an alphabetical list of place names.</p>
+            </div>
+          </div>
+
+          <div class="flex flex-wrap lg:flex-nowrap justify-center lg:justify-between gap-2 lg:gap-0 mt-10" role="group" aria-label="Browse places by first letter">
+            ${LETTERS.map((l) => {
+              const n = (BY_LETTER[l] || []).length, active = letter === l;
+              return html`
+                <button key=${l} disabled=${!n} aria-pressed=${active} title=${n ? `${n} places` : "No places"}
+                  onClick=${() => setLetter(active ? null : l)}
+                  class=${"shrink-0 w-[43px] h-[40px] rounded-[4px] font-sans font-extrabold text-[16px] transition-colors " +
+                    (active ? "bg-ybc-gold" : n ? "bg-gold-300 hover:bg-ybc-gold" : "bg-gold-300 opacity-40 cursor-not-allowed")}>${l}</button>`;
+            })}
+          </div>
+
+          ${letter && html`
+            <div class="bg-warm-grey p-6 mt-10">
+              <div class="flex items-start justify-between gap-4">
+                <h3 class="font-slab font-bold text-[32px] leading-none">${letter}
+                  <span class="font-sans font-normal text-[15px] text-grey-650 ml-4">${list.length} ${list.length === 1 ? "place" : "places"}</span></h3>
+                <button onClick=${() => setLetter(null)} aria-label="Close" class="w-9 h-9 grid place-items-center rounded-full hover:bg-white text-[22px] leading-none">×</button>
+              </div>
+              <ul class="mt-4" style=${{ columns: "200px 4", columnGap: "17px" }}>
+                ${list.map((p) => html`
+                  <li key=${p.id} class="break-inside-avoid">
+                    <button onClick=${() => pick(p)} class="text-left py-2 hover:underline">
+                      ${p.name} <span class="font-sans text-[13px] text-grey-600">${fmt(p.count)}</span></button>
+                  </li>`)}
+              </ul>
+              <button onClick=${() => topRef.current.scrollIntoView({ behavior: "smooth" })}
+                class="float-right mt-3 font-sans text-[14px] underline decoration-grey-400 underline-offset-[6px]">Back to top</button>
+              <div class="clear-both"></div>
+            </div>`}
+        </section>`;
+    }
+
+    function App() {
+      return html`
+        <${Header} minimal />
+        <${PageHero} tag="Digital Library & Collections" crumb="Digital Library & Collections" title="Places in the collection"
+          subtitle="Mapped by geographic terms"
+          intro="Explore books, recordings and oral histories through the places they’re catalogued with, from towns and cities to whole countries and regions.">
+          <div class="mt-6 pt-5 border-t border-dashed border-ybc-gold flex flex-wrap items-center gap-x-6 gap-y-2 font-sans">
+            <dl class="flex gap-8">
+              ${[[PLACES.length, "places"], [TOTAL_TAGS, "item–place links"]].map(([n, l]) => html`
+                <div key=${l}><dt class="sr-only">${l}</dt><dd class="font-slab font-bold text-ybc-gold text-[28px] leading-none">${fmt(n)}</dd>
+                  <p class="text-[13px] text-white/70 mt-1">${l}</p></div>`)}
+            </dl>
+            <a href="../place-map/index.html" class="ml-auto text-[14px] font-bold text-white/80 underline underline-offset-2">Compare: curated place maps →</a>
+          </div>
+        </${PageHero}>
+        <div class="pt-14 sm:pt-20"><${TermsMap} /></div>
+        <${AlphaPicker} />
+        <${Footer} />
+      `;
+    }
+
+    ReactDOM.createRoot(document.getElementById("root")).render(html`<${App} />`);
+  </script>
+</body>
+</html>

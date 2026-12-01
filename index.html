@@ -1,0 +1,77 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>YBC Prototypes</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Nunito+Sans:wght@400;600;700&family=Zilla+Slab:wght@500;700&family=Noto+Serif:ital,wght@0,400;0,700;1,400&family=Noto+Serif+Hebrew:wght@700;900&display=swap" rel="stylesheet" />
+  <script src="https://cdn.tailwindcss.com/3.4.16"></script>
+  <script src="shared/head.js"></script>
+  <script src="https://unpkg.com/react@18.3.1/umd/react.production.min.js"></script>
+  <script src="https://unpkg.com/react-dom@18.3.1/umd/react-dom.production.min.js"></script>
+  <script src="https://unpkg.com/htm@3.1.1/dist/htm.umd.js"></script>
+  <script src="shared/components.js"></script>
+  <script src="shared/prototypes.js"></script>
+</head>
+<body class="bg-white text-ybc-ink font-serif antialiased">
+  <div id="root"></div>
+  <script>
+    const { html, Header, Footer, StatusPill, SectionHeading, PageHero, Tag } = window.YBC;
+
+    // Card in the live site's style: image area with a gold tag sitting on it, warm grey body.
+    function PrototypeCard({ p }) {
+      return html`
+        <a href=${p.path} class="group flex flex-col bg-grey-220 hover:bg-grey-250 transition">
+          <div class="relative aspect-[16/10] bg-ybc-gold/30 overflow-hidden">
+            ${p.thumbnail
+              ? html`<img src=${p.thumbnail} alt="" class="h-full w-full object-cover group-hover:scale-[1.02] transition" />`
+              : html`<div class="h-full w-full grid place-items-center font-yiddish font-bold text-7xl text-ybc-brown/40" dir="rtl">א</div>`}
+            <div class="absolute left-2 bottom-0 flex gap-1">
+              <${Tag}>Prototype</${Tag}>
+              <${StatusPill} status=${p.status || "draft"} />
+            </div>
+          </div>
+          <div class="px-3 pt-3 pb-5">
+            <h3 class="font-slab font-bold text-[21px] leading-tight group-hover:text-ybc-brown">${p.title}</h3>
+            <p class="mt-1.5 text-[15px] leading-snug">${p.description}</p>
+            ${p.updated && html`<p class="mt-3 font-sans text-[13px] text-grey-600">Updated ${p.updated}</p>`}
+          </div>
+        </a>
+      `;
+    }
+
+    function EmptyState() {
+      return html`
+        <div class="border-2 border-dashed border-ybc-gold p-10 text-center">
+          <p class="font-slab font-bold text-2xl mb-2">No prototypes yet</p>
+          <p class="text-grey-650">Add an entry to <code class="bg-grey-220 px-1.5 py-0.5">shared/prototypes.js</code> and it will appear here.</p>
+        </div>
+      `;
+    }
+
+    function App() {
+      const list = window.PROTOTYPES || [];
+      return html`
+        <${Header} minimal />
+        <${PageHero} tag="Cogapp × Yiddish Book Center" title="Prototypes"
+          intro="Interactive concepts for discussion. Content links to the live Yiddish Book Center site where noted; anything else is illustrative.">
+          <p class="mt-6 pt-5 border-t border-dashed border-ybc-gold font-sans text-[14px] text-white/70">
+            ${list.length} ${list.length === 1 ? "prototype" : "prototypes"}
+          </p>
+        </${PageHero}>
+        <main class="mx-auto max-w-7xl px-4 sm:px-10 pt-14 sm:pt-20">
+          <${SectionHeading} en="All prototypes" yi="פּראָטאָטיפּן" />
+          ${list.length
+            ? html`<div class="grid gap-8 sm:grid-cols-2 lg:grid-cols-3">${list.map((p) => html`<${PrototypeCard} key=${p.slug} p=${p} />`)}</div>`
+            : html`<${EmptyState} />`}
+        </main>
+        <${Footer} />
+      `;
+    }
+
+    ReactDOM.createRoot(document.getElementById("root")).render(html`<${App} />`);
+  </script>
+</body>
+</html>
