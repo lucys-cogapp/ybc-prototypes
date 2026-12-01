@@ -2,6 +2,14 @@
 // Add one entry per prototype. `status` can be: "draft", "in review", "approved".
 window.PROTOTYPES = [
   {
+    slug: "pages-of-interest",
+    title: "Browsable index of pages of interest",
+    description: "A book page (Gebirtig, Mayne lider) with a new “Highlighted pages” section: editor-picked songs, illustrations and text pages, filterable, each opening the book reader at that page.",
+    path: "prototypes/pages-of-interest/index.html",
+    status: "draft",
+    updated: "2026-12-01",
+  },
+  {
     slug: "place-map",
     title: "Curated place map",
     description: "Hand-curated place maps (Vilna, New York) with a linked list of books, newspapers, audio, oral histories and authors, linking to real YBC pages.",

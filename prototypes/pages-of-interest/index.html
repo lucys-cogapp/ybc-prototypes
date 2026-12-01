@@ -1,0 +1,239 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Pages of Interest</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Nunito+Sans:wght@400;600;700;800&family=Zilla+Slab:wght@500;700&family=Noto+Serif:ital,wght@0,400;0,700;1,400&family=Noto+Serif+Hebrew:wght@400;700;900&display=swap" rel="stylesheet" />
+  <script src="https://cdn.tailwindcss.com/3.4.16"></script>
+  <script src="../../shared/head.js"></script>
+  <script src="https://unpkg.com/react@18.3.1/umd/react.production.min.js"></script>
+  <script src="https://unpkg.com/react-dom@18.3.1/umd/react-dom.production.min.js"></script>
+  <script src="https://unpkg.com/htm@3.1.1/dist/htm.umd.js"></script>
+  <script src="../../shared/components.js"></script>
+</head>
+<body class="bg-white text-ybc-ink font-serif antialiased">
+  <div id="root"></div>
+  <script>
+    window.YBC.base = "../../";
+    const { html, Header, Footer, Tag } = window.YBC;
+    const { useState, useEffect, useMemo } = React;
+
+    const SITE = "https://www.yiddishbookcenter.org";
+    const BOOK = {
+      ia: "nybc212140",
+      yiddishTitle: "מיינע לידער",
+      yiddishAuthor: "געבירטיג, מרדכי, 1877-1942",
+      title: "Mayne lider",
+      author: "Gebirtig, Mordecai, 1877-1942",
+      authorSearch: SITE + "/search?f%5B0%5D=people%3AGebirtig%2C%20Mordecai%2C%201877-1942",
+      live: SITE + "/collections/yiddish-books/spb-nybc212140/gebirtig-mordecai-mayne-lider",
+      cover: SITE + "/sites/default/files/styles/large/public/externals/78e42462abd171533509931c025a8abd.jpg?itok=D8ZS0p3c",
+    };
+    const IA = "https://archive.org";
+    const thumb = (n) => `${IA}/download/${BOOK.ia}/page/${n}_medium.jpg`;
+    // The live site's reader is the Internet Archive book viewer; "#page/n9" opens it at that scan.
+    const readerUrl = (n) => `${IA}/stream/${BOOK.ia}` + (n ? `#page/${n}/mode/1up` : "");
+
+    // ---------------------------------------------------------------------------
+    // The editors' picks. In production this would be a small list on the book
+    // record in Drupal: scan number, type, title, optional Yiddish title, a line of
+    // description. Scan numbers ("n9") are the Internet Archive's page numbers.
+    // ---------------------------------------------------------------------------
+    const TYPES = {
+      song:         { label: "Song",         plural: "Songs",         color: "#eeb111", text: "#1e1c19" },
+      illustration: { label: "Illustration", plural: "Illustrations", color: "#358185", text: "#fff" },
+      text:         { label: "Text",         plural: "Text pages",    color: "#4a3413", text: "#fff" },
+    };
+    const HIGHLIGHTS = [
+      { n: "n2",  type: "illustration", where: "Cover",        title: "Binding",                 desc: "Front board: red cloth binding with gold lettering and a music-staff motif." },
+      { n: "n4",  type: "illustration", where: "Dust jacket",  title: "Dust jacket",             desc: "A treble clef and staff lines sweep across the jacket, with the title in bold block letters." },
+      { n: "n5",  type: "text",         where: "Front matter", title: "Title page",              desc: "Title page of the 1942 edition, with its publication details." },
+      { n: "n6",  type: "text",         where: "Front matter", title: "Introduction",            desc: "Opening prose before the songs, running over two pages." },
+      { n: "n8",  type: "illustration", where: "Front matter", title: "Portrait of the author",   desc: "Photograph of Mordecai Gebirtig with a facsimile of his signature." },
+      { n: "n9",  type: "song",         where: "Page 6",       title: "Hey, klezmorim",          yi: "העי, קלעזמאָרים",       desc: "The first song in the book, printed with its melody (Moderato)." },
+      { n: "n10", type: "song",         where: "Page 7",       title: "Kinder-yorn",             yi: "קינדער־יאָרן",          desc: "“Childhood years”: words and melody (Andante)." },
+      { n: "n19", type: "song",         where: "Page 16",      title: "Moyshele, mayn fraynd",   yi: "משהלע, מײַן פֿרײַנד",     desc: "“Moyshele, my friend”: words and melody (Andantino)." },
+      { n: "n53", type: "song",         where: "Page 50",      title: "Reyzele",                 yi: "רייזעלע",              desc: "Words and melody, with a short printed dedication above the title." },
+      { n: "n79", type: "song",         where: "Page 76",      title: "Avreml der marvikher",    yi: "אַבֿרהמל דער מאַרװיכער", desc: "“Avreml the pickpocket”: words and melody, filling the whole page." },
+      { n: "n89", type: "song",         where: "Page 86",      title: "Mayn heym!",              yi: "מײַן הײם!",              desc: "“My home!”: the last song in the book, with a printed dedication." },
+      { n: "n91", type: "text",         where: "Back matter",  title: "Contents",                desc: "List of all the songs with their page numbers." },
+      { n: "n93", type: "illustration", where: "Cover",        title: "Back board",              desc: "Back board with a round gold-stamped emblem." },
+    ];
+
+    // ---------------------------------------------------------------------------
+    // Top of the live book page (simplified)
+    // ---------------------------------------------------------------------------
+    function MediaPanel({ onRead }) {
+      const link = (label, icon, props) => html`
+        <a ...${props} class="group flex items-center justify-between gap-4 py-3 border-b border-white/25 font-sans text-[17px] text-white hover:text-ybc-gold cursor-pointer">
+          <span>${label}</span><span aria-hidden="true" class="text-ybc-gold text-[20px]">${icon}</span></a>`;
+      return html`
+        <section class="bg-ybc-ink text-white">
+          <div class="mx-auto max-w-6xl px-4 sm:px-8 pt-28 pb-8 md:py-10 grid gap-8 md:grid-cols-[1fr_260px_1fr] items-center">
+            <a href=${SITE + "/collections/digital-yiddish-library"} class="block">
+              <span class="block font-sans text-[14px] text-white/75">The Yiddish Book Center's</span>
+              <span class="block font-slab font-bold text-[26px] leading-tight text-ybc-gold">Steven Spielberg Digital Yiddish Library</span>
+              <p class="mt-3 font-sans text-[15px] text-white/75">More than 11,000 Yiddish titles available to read online or download free of charge</p>
+            </a>
+            <button onClick=${() => onRead(null)} class="justify-self-center bg-[#f4ecd8] p-4 shadow-lg" aria-label="Open book viewer: ${BOOK.title}">
+              <img src=${BOOK.cover} alt="" class="w-[200px] h-auto block" />
+            </button>
+            <div>
+              <h2 class="font-slab font-bold text-[20px] mb-1">Read this book for free:</h2>
+              ${link("Online now with our fullscreen book reader", "⤢", { role: "button", onClick: () => onRead(null) })}
+              ${link("By downloading as a PDF to print or read offline", "↓", { href: `${IA}/download/${BOOK.ia}/${BOOK.ia}.pdf` })}
+              <h2 class="font-slab font-bold text-[20px] mt-6 mb-1">Purchase a printed copy:</h2>
+              ${link("Find out how to order a printed copy", "🛒", { href: SITE + "/collections/digital-yiddish-library/how-buy-yiddish-books" })}
+            </div>
+          </div>
+        </section>`;
+    }
+
+    function TitleBlock() {
+      return html`
+        <div class="mx-auto max-w-3xl px-4 sm:px-6 pt-8">
+          <a href=${SITE + "/collections/digital-yiddish-library"} class="inline-flex items-center gap-2 font-sans font-semibold text-[15px] hover:text-ybc-brown">
+            <span aria-hidden="true">‹</span> Digital Yiddish Library</a>
+          <div class="mt-8 text-center">
+            <h1 class="font-yiddish font-bold text-[40px] sm:text-[52px] leading-tight" dir="rtl" lang="yi">${BOOK.yiddishTitle}</h1>
+            <p class="font-yiddish text-[20px] mt-1" dir="rtl" lang="yi"><a href=${BOOK.authorSearch} class="hover:text-ybc-brown">${BOOK.yiddishAuthor}</a></p>
+            <hr class="my-6 border-0 border-t-2 border-dashed border-ybc-gold mx-auto w-40" />
+            <h1 class="font-slab font-bold text-[34px] sm:text-[44px] leading-tight">${BOOK.title}</h1>
+            <p class="font-sans text-[18px] mt-1"><a href=${BOOK.authorSearch} class="hover:text-ybc-brown">${BOOK.author}</a></p>
+          </div>
+        </div>
+        <div class="bg-warm-grey mt-10">
+          <div class="mx-auto max-w-3xl px-4 sm:px-6 py-8 space-y-3 text-[18px] leading-relaxed">
+            <p>This edition was published in 1942 by <a class="underline underline-offset-2" href=${SITE + "/search?f[0]=publisher%3ANational Yiddish Book Center"}>National Yiddish Book Center</a> in Amherst. It was digitized and added to the library in April 2012.</p>
+            <p>Published in Yiddish, 94 pages.</p>
+          </div>
+        </div>`;
+    }
+
+    // ---------------------------------------------------------------------------
+    // NEW: Highlighted pages
+    // ---------------------------------------------------------------------------
+    function HighlightCard({ h, onOpen }) {
+      const t = TYPES[h.type];
+      return html`
+        <li class="h-full">
+          <button onClick=${() => onOpen(h.n)}
+            class="group h-full w-full text-left bg-white border-2 border-grey-250 hover:border-ybc-ink focus-visible:border-ybc-ink focus:outline-none transition-colors flex flex-col">
+            <div class="aspect-[3/4] bg-[#efe6cf] overflow-hidden">
+              <img src=${thumb(h.n)} alt="" loading="lazy" class="w-full h-full object-cover object-top group-hover:scale-[1.03] transition-transform duration-300" />
+            </div>
+            <div class="p-4 flex-1 flex flex-col gap-2 border-t-4" style=${{ borderTopColor: t.color }}>
+              <div class="flex items-center justify-between gap-2">
+                <${Tag} color=${t.color} textColor=${t.text}>${t.label}</${Tag}>
+                <span class="font-sans text-[13px] text-grey-600">${h.where}</span>
+              </div>
+              <h3 class="font-slab font-bold text-[21px] leading-tight group-hover:text-ybc-brown">${h.title}</h3>
+              ${h.yi && html`<p class="font-yiddish font-bold text-[18px] leading-tight text-right" dir="rtl" lang="yi">${h.yi}</p>`}
+              <p class="font-serif text-[15px] leading-snug text-grey-700">${h.desc}</p>
+              <span class="mt-auto pt-2 font-sans font-bold text-[14px] text-ybc-brown">Open in the reader →</span>
+            </div>
+          </button>
+        </li>`;
+    }
+
+    function Highlights({ onOpen }) {
+      const [filter, setFilter] = useState(() => new URLSearchParams(location.search).get("type") || "all");
+      const counts = useMemo(() => HIGHLIGHTS.reduce((c, h) => ({ ...c, [h.type]: (c[h.type] || 0) + 1 }), {}), []);
+      const shown = filter === "all" ? HIGHLIGHTS : HIGHLIGHTS.filter((h) => h.type === filter);
+      const pill = (key, label, n) => html`
+        <button key=${key} onClick=${() => setFilter(key)} aria-pressed=${filter === key}
+          class=${"font-sans font-bold text-[15px] px-4 py-2 rounded-[3px] border-2 transition-colors " +
+            (filter === key ? "bg-ybc-ink border-ybc-ink text-white" : "bg-white border-grey-300 hover:border-ybc-ink")}>
+          ${label} <span class=${filter === key ? "text-ybc-gold" : "text-grey-500"}>${n}</span></button>`;
+      return html`
+        <section class="relative mx-auto max-w-7xl px-4 sm:px-10 pt-14 pb-4" aria-labelledby="hl-heading">
+          <span class="absolute -top-0 left-4 sm:left-10 font-sans font-extrabold text-[12px] tracking-[0.08em] uppercase bg-[#c000c8] text-white px-2 py-1" title="Prototype: new section on the book page">New</span>
+          <div class="flex flex-wrap items-baseline justify-between gap-x-6 gap-y-1 mt-4">
+            <h2 id="hl-heading" class="font-slab font-bold text-[28px] sm:text-[34px] leading-tight">Highlighted pages</h2>
+            <span class="font-yiddish font-bold text-[24px] sm:text-[30px]" dir="rtl" lang="yi">אויסגעקליבענע זײַטן</span>
+          </div>
+          <p class="mt-2 text-[18px] text-grey-650 max-w-3xl">Songs, illustrations and other pages picked out by our editors. Select one to open it in the reader.</p>
+          <div class="mt-6 flex flex-wrap gap-2" role="group" aria-label="Show">
+            ${pill("all", "All", HIGHLIGHTS.length)}
+            ${Object.entries(TYPES).map(([k, t]) => pill(k, t.plural, counts[k] || 0))}
+          </div>
+          <ul class="mt-8 grid gap-5 sm:gap-6 grid-cols-1 sm:grid-cols-2 lg:grid-cols-4">
+            ${shown.map((h) => html`<${HighlightCard} key=${h.n} h=${h} onOpen=${onOpen} />`)}
+          </ul>
+        </section>`;
+    }
+
+    // Fullscreen reader overlay, like the live site's (Internet Archive book viewer),
+    // with a strip to step between the highlighted pages.
+    function Reader({ page, onGo, onClose }) {
+      useEffect(() => {
+        const onKey = (e) => e.key === "Escape" && onClose();
+        document.addEventListener("keydown", onKey);
+        document.body.style.overflow = "hidden";
+        return () => { document.removeEventListener("keydown", onKey); document.body.style.overflow = ""; };
+      }, []);
+      const i = HIGHLIGHTS.findIndex((h) => h.n === page);
+      const h = HIGHLIGHTS[i];
+      const step = (d) => onGo(HIGHLIGHTS[(i + d + HIGHLIGHTS.length) % HIGHLIGHTS.length].n);
+      return html`
+        <div class="fixed inset-0 z-50 bg-black flex flex-col" role="dialog" aria-modal="true" aria-label="Book viewer: ${BOOK.title}">
+          <div class="flex flex-wrap items-center gap-3 px-3 sm:px-5 py-2 bg-ybc-ink text-white font-sans">
+            ${h ? html`
+              <button onClick=${() => step(-1)} class="px-3 py-1.5 border border-white/40 rounded-[3px] hover:border-ybc-gold" aria-label="Previous highlighted page">‹</button>
+              <div class="min-w-0 flex items-center gap-2">
+                <${Tag} color=${TYPES[h.type].color} textColor=${TYPES[h.type].text}>${TYPES[h.type].label}</${Tag}>
+                <span class="font-bold truncate">${h.title}</span>
+                <span class="text-white/60 text-[14px] hidden sm:inline">${h.where} · highlight ${i + 1} of ${HIGHLIGHTS.length}</span>
+              </div>
+              <button onClick=${() => step(1)} class="px-3 py-1.5 border border-white/40 rounded-[3px] hover:border-ybc-gold" aria-label="Next highlighted page">›</button>`
+            : html`<span class="font-bold">${BOOK.title}</span>`}
+            <button onClick=${onClose} class="ml-auto bg-ybc-gold text-ybc-ink font-bold px-4 py-1.5 rounded-[3px]">Close book viewer</button>
+          </div>
+          <iframe key=${page || "start"} src=${readerUrl(page)} title="Book viewer: ${BOOK.title}" class="flex-1 w-full bg-black" allowfullscreen></iframe>
+        </div>`;
+    }
+
+    function Notes() {
+      const subjects = [
+        ["Digital Reprint edition (added 4/99)", "subject%3ADigital Reprint edition (added 4/99)"],
+        ["Music (about music or musicians; includes written music)", "subject%3AMusic (about music or musicians; includes written music)"],
+        ["Songs, Yiddish", "theme%3A20387"],
+      ];
+      return html`
+        <div class="mx-auto max-w-3xl px-4 sm:px-6 pt-14">
+          <h2 class="font-slab font-bold text-[28px]">Notes about this book</h2>
+          <h3 class="font-sans font-bold mt-5">Subjects:</h3>
+          <p class="mt-1 text-[17px]">${subjects.map(([l, q], k) => html`<a key=${l} href=${SITE + "/search?f[0]=" + q} class="underline underline-offset-2">${l}</a>${k < subjects.length - 1 ? ", " : ""}`)}</p>
+          <h3 class="font-sans font-bold mt-5">Full catalog record:</h3>
+          <p class="mt-1 text-[17px]"><a class="underline underline-offset-2" href=${`${IA}/download/${BOOK.ia}/${BOOK.ia}_marc.xml`}>MARCXML file for this book.</a></p>
+          <p class="mt-8 text-[14px] italic text-grey-600">Prototype based on the <a class="underline" href=${BOOK.live}>live page for this book</a>. The highlighted pages are an illustrative selection; page images come from the Internet Archive scan.</p>
+        </div>`;
+    }
+
+    function App() {
+      // ?page=n9 opens the reader at that highlight (so a highlight can be shared as a link)
+      const [page, setPage] = useState(() => new URLSearchParams(location.search).get("page") || undefined);
+      const open = (n) => {
+        setPage(n);
+        const u = new URL(location.href);
+        n ? u.searchParams.set("page", n) : u.searchParams.delete("page");
+        history.replaceState(null, "", u);
+      };
+      return html`
+        <${Header} minimal />
+        <${MediaPanel} onRead=${open} />
+        <${TitleBlock} />
+        <${Highlights} onOpen=${open} />
+        <${Notes} />
+        <${Footer} />
+        ${page !== undefined && html`<${Reader} page=${page} onGo=${open} onClose=${() => open(undefined)} />`}
+      `;
+    }
+
+    ReactDOM.createRoot(document.getElementById("root")).render(html`<${App} />`);
+  </script>
+</body>
+</html>
